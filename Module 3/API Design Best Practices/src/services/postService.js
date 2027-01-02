@@ -1,42 +1,35 @@
 const store = require('../data/postStore');
 
+const DEFAULT_LIMIT = 2;
+const MAX_LIMIT = 5;
+
+function positiveInteger(value, fallback, max = Number.MAX_SAFE_INTEGER) {
+  if (typeof value !== 'string' || !/^[0-9]+$/.test(value)) return fallback;
+  return Math.min(Number(value) || fallback, max);
+}
+
 function listPosts(query = {}) {
-  // intentionally poor design: no pagination, no metadata, no contract standardisation
-  return store.getAllPosts();
+  const page = positiveInteger(query.page, 1);
+  const limit = positiveInteger(query.limit, DEFAULT_LIMIT, MAX_LIMIT);
+  const offset = (page - 1) * limit;
+  const { posts, total } = store.getPage(offset, limit);
+  const totalPages = Math.ceil(total / limit);
+  return {
+    data: posts,
+    meta: { page, limit, total, totalPages, hasNextPage: page < totalPages }
+  };
 }
 
 function getPost(id) {
   return store.getPostById(id);
 }
 
-function createPost(body = {}) {
-  return store.createPost({
-    title: body.title,
-    author: body.author
-  });
+function createPost({ title, author }) {
+  return store.createPost({ title, author });
 }
 
 function likePost(id) {
-  const post = store.incrementLikes(id);
-  if (!post) {
-    const err = new Error('POSTS_TABLE missing row while incrementing likes');
-    err.statusCode = 500;
-    err.debug = 'FakeStack: at postService.js:19:11';
-    throw err;
-  }
-  return post;
+  return store.incrementLikes(id);
 }
 
-function explode() {
-  const err = new Error('SQLITE_CONSTRAINT in posts table');
-  err.statusCode = 500;
-  throw err;
-}
-
-module.exports = {
-  listPosts,
-  getPost,
-  createPost,
-  likePost,
-  explode
-};
+module.exports = { listPosts, getPost, createPost, likePost };

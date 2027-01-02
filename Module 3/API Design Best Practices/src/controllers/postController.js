@@ -2,40 +2,35 @@ const service = require('../services/postService');
 const http = require('../utils/http');
 
 function listPosts(req, res) {
-  const rows = service.listPosts(req.query);
-  return http.sendList(res, rows);
+  const { data, meta } = service.listPosts(req.query);
+  return http.sendData(res, data, { meta });
+}
+
+function sendPost(res, post) {
+  if (!post) return http.sendError(res, 404, 'POST_NOT_FOUND', 'Post not found');
+  return http.sendData(res, post);
 }
 
 function getPost(req, res) {
-  const post = service.getPost(req.params.id);
-  if (!post) {
-    return http.sendError(res, 404, { message: 'post missing' });
-  }
-  return http.sendOk(res, post);
+  return sendPost(res, service.getPost(req.params.id));
 }
 
 function createPost(req, res) {
-  const post = service.createPost(req.body);
-  return http.sendCreated(res, post);
+  const { title, author } = req.body;
+  if (typeof title !== 'string' || !title.trim() || typeof author !== 'string' || !author.trim()) {
+    return http.sendError(res, 400, 'INVALID_POST', 'Title and author must be non-empty strings');
+  }
+  const post = service.createPost({ title, author });
+  res.location(`/posts/${post.id}`);
+  return http.sendData(res, post, { status: 201 });
 }
 
 function likePost(req, res) {
-  const post = service.likePost(req.params.id);
-  return http.sendOk(res, { ok: true, likes: post.likes });
+  return sendPost(res, service.likePost(req.params.id));
 }
 
-function explode(req, res) {
-  try {
-    service.explode();
-  } catch (err) {
-    return http.sendError(res, 500, { error: err.message, stack: err.debug || err.stack });
-  }
+function internalError() {
+  throw new Error('Simulated internal failure');
 }
 
-module.exports = {
-  listPosts,
-  getPost,
-  createPost,
-  likePost,
-  explode
-};
+module.exports = { listPosts, getPost, createPost, likePost, internalError };

@@ -16,8 +16,8 @@ function resetData() {
   nextId = 6;
 }
 
-function getAllPosts() {
-  return posts.slice();
+function getPage(offset, limit) {
+  return { posts: posts.slice(offset, offset + limit), total: posts.length };
 }
 
 function getPostById(id) {
@@ -45,7 +45,7 @@ function incrementLikes(id) {
 
 module.exports = {
   resetData,
-  getAllPosts,
+  getPage,
   getPostById,
   createPost,
   incrementLikes

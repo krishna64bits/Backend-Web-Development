@@ -1,66 +1,50 @@
-# LU34 - API Design Best Practices
+# Posts API
 
-## Overview
+Run `npm install` and `npm start` to serve the API at `http://localhost:3000`.
+Run `npm test` with Node.js 20 or later to exercise the HTTP contract.
+The in-memory store starts with five posts and resets on restart.
 
-This API has become expensive in quiet way: not broken enough to force a rewrite, but inconsistent enough to slow every client team that touches it.
+## Routes
 
-One route sounds like a handler name. Another returns a different success shape. A failure might give useful signal, or might dump internal detail. A list returns data, but not enough information to continue confidently. None of these issues look dramatic alone. Together, they make the contract hard to trust.
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/posts` | 200 with a page of posts and pagination metadata |
+| GET | `/posts/:id` | 200 with one post |
+| POST | `/posts` | 201 with the new post and its URL in the Location header |
+| POST | `/posts/:id/likes` | 200 with the updated post after one additional like |
+| GET | `/errors/internal` | 500 to demonstrate the public error format |
 
-Your job is to clean up that contract.
+Send a JSON object with non-empty string fields `title` and `author` when creating a post.
+For example, send `{"title":"Caching basics","author":"maya"}`.
+Likes require no request body. Every successful response puts the result in `data`.
 
-You are **not** adding new business capability. You are improving:
-- route design
-- response consistency
-- error safety
-- list metadata quality
+## Pagination
 
-## Starter Structure
+Use `page` (default 1) and `limit` (default 2, maximum 5). Missing or invalid values
+fall back to their defaults. The server caps oversized limits before selecting rows.
+For example, `GET /posts?page=3&limit=2` on the initial store returns
 
-```text
-src/
-  app.js
-  routes/
-  controllers/
-  services/
-  utils/
-  data/
+```json
+{
+  "data": [
+    { "id": 5, "title": "Cursor pagination", "author": "maya", "likes": 5, "createdAt": 5 }
+  ],
+  "meta": { "page": 3, "limit": 2, "total": 5, "totalPages": 3, "hasNextPage": false }
+}
 ```
 
-## Setup
+While `hasNextPage` is true, increment `page` and keep the returned `limit`.
+Pages past the end return an empty array.
 
-```bash
-npm install
-npm start
+## Errors
+
+Use `error.code` for program logic and `error.message` for display.
+Reading or liking a missing post returns HTTP 404 with the same body.
+
+```json
+{ "error": { "code": "POST_NOT_FOUND", "message": "Post not found" } }
 ```
 
-## Useful Hints
-
-- Let **HTTP method** carry action. Let **URI** name resource.
-- If one route returns a raw array and another returns `{ post }`, client already pays unnecessary parsing cost.
-- List response should usually return `data` plus some `meta`.
-- Error response should help client act, but should not expose stack trace, fake DB text, or internal file detail.
-- If client sends a very large `limit`, backend should still protect itself.
-- If one route is cleaned up but nearby routes still follow old pattern, contract is still weak.
-
-## Good Audit Questions
-
-1. What is resource here?
-2. Can client predict nearby routes without docs?
-3. Can client parse all success responses through one habit?
-4. Can client parse all error responses through one habit?
-5. Does list endpoint tell client how to continue?
-
-## Expected Deliverable
-
-Submit PR link.
-
-## Suggested Manual Checks
-
-After refactor, manually verify:
-- list route returns `data` plus pagination `meta`
-- single-resource route returns consistent `data`
-- create route returns correct status + consistent body
-- like route follows resource design
-- missing resource returns structured 404
-- internal failure returns safe 500 without stack / fake DB leakage
-- old verb routes are gone from public contract
+Unknown routes return 404 with `ROUTE_NOT_FOUND`. Invalid JSON and invalid post fields
+return 400 with `BAD_REQUEST` and `INVALID_POST` respectively. Unexpected failures
+return 500 with `INTERNAL_ERROR`. Diagnostic details stay in the server log.

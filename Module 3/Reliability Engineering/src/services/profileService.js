@@ -9,33 +9,43 @@ function sleep(ms) {
 }
 
 function isRetryable(error) {
-  // TODO: retry transient errors only: AbortError, 429, 5xx, or network errors.
-  // Never retry 4xx client errors other than 429.
+  const status = error.status ?? error.statusCode;
+  return error.name === 'AbortError' || status == null || status === 429 ||
+    (status >= 500 && status < 600);
 }
 
 async function withTimeout(operation, timeoutMs) {
-  // TODO: create AbortController, abort after timeoutMs,
-  // call operation(controller.signal), always clear timer in finally.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await operation(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function withRetry(operation, options = {}) {
-  // TODO: maxAttempts defaults to 3.
-  // Run operation, retry only isRetryable errors.
-  // Between attempts await sleep(baseDelayMs * 2 ** attempt).
-  // Throw final error after max attempts or non-retryable error.
+  const { maxAttempts = 3, baseDelayMs = 25 } = options;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (attempt + 1 >= maxAttempts || !isRetryable(error)) throw error;
+      await sleep(baseDelayMs * 2 ** attempt);
+    }
+  }
+  throw new RangeError('maxAttempts must be positive');
 }
 
 async function getProfileWithAvatar(authorId, avatarClient, options = {}) {
-  const timeoutMs = options.timeoutMs || 200;
-  const maxAttempts = options.maxAttempts || 3;
-  const baseDelayMs = options.baseDelayMs || 25;
+  const { timeoutMs = 200 } = options;
+  const fetchAvatar = signal => avatarClient.getAvatar(authorId, { signal });
 
   try {
-    // TODO: compose retry around timeout around avatarClient.getAvatar.
-    // Return { authorId, avatar, degraded: false } on success.
-  } catch (error) {
-    // TODO: return { authorId, avatar: DEFAULT_AVATAR, degraded: true }.
-    // Keep fallback local; do not throw for avatar failure.
+    const avatar = await withRetry(() => withTimeout(fetchAvatar, timeoutMs), options);
+    return { authorId, avatar, degraded: false };
+  } catch {
+    return { authorId, avatar: DEFAULT_AVATAR, degraded: true };
   }
 }
 

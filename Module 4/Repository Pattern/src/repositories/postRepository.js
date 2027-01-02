@@ -1,38 +1,39 @@
-const posts = [
-  { id: 1, title: 'First post', body: 'Repository boundaries protect change.', authorId: 7 },
-  { id: 2, title: 'Second post', body: 'Services should speak in domain language.', authorId: 8 },
-];
+// A Prisma implementation would replace the Map and counter with queries and
+// database-generated IDs. Keep these five operations, record shapes, insertion
+// order and null/false results for missing rows. Callers would need to await
+// Prisma's asynchronous results, but business rules and HTTP responses stay the same.
+const posts = new Map([
+  [1, { id: 1, title: 'First post', body: 'Repository boundaries protect change.', authorId: 7 }],
+  [2, { id: 2, title: 'Second post', body: 'Services should speak in domain language.', authorId: 8 }],
+]);
 
 let nextId = 3;
 
 function findAll() {
-  return posts.map(post => ({ ...post }));
+  return Array.from(posts.values(), post => ({ ...post }));
 }
 
 function findById(id) {
-  const post = posts.find(post => post.id === Number(id));
+  const post = posts.get(Number(id));
   return post ? { ...post } : null;
 }
 
 function create({ id: ignoredId, ...fields }) {
   const post = { id: nextId++, ...fields };
-  posts.push(post);
+  posts.set(post.id, post);
   return { ...post };
 }
 
 function update(id, patch) {
-  const index = posts.findIndex(post => post.id === Number(id));
-  if (index === -1) return null;
-  const post = { ...posts[index], ...patch, id: posts[index].id };
-  posts[index] = post;
+  const current = posts.get(Number(id));
+  if (!current) return null;
+  const post = { ...current, ...patch, id: current.id };
+  posts.set(post.id, post);
   return { ...post };
 }
 
 function remove(id) {
-  const index = posts.findIndex(post => post.id === Number(id));
-  if (index === -1) return false;
-  posts.splice(index, 1);
-  return true;
+  return posts.delete(Number(id));
 }
 
 module.exports = { findAll, findById, create, update, remove };
